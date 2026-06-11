@@ -1,0 +1,250 @@
+// BTI Platform — Prisma schema
+// PostgreSQL via @prisma/adapter-pg (Prisma 7, query-compiler client)
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Auth & roles ----------
+
+enum Role {
+  ADMIN
+  EDITOR
+  COMPLIANCE_REVIEWER
+}
+
+model User {
+  id           String             @id @default(cuid())
+  name         String
+  email        String             @unique
+  passwordHash String
+  role         Role               @default(EDITOR)
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  articles     ResourceArticle[]  @relation("AuthoredArticles")
+  reviews      ComplianceReview[]
+  auditLogs    AuditLog[]
+}
+
+// ---------- Leads & contact ----------
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  CLOSED
+}
+
+enum LeadInterest {
+  IUL
+  ANNUITIES
+  WEALTH_TRANSFER
+  NOT_SURE
+}
+
+model Lead {
+  id           String               @id @default(cuid())
+  fullName     String
+  email        String
+  phone        String?
+  state        String
+  interests    LeadInterest[]
+  bestTime     String?
+  message      String?
+  consent      Boolean              @default(false)
+  status       LeadStatus           @default(NEW)
+  source       String               @default("website")
+  notes        String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  appointments AppointmentRequest[]
+}
+
+enum InquiryStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model ContactInquiry {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    InquiryStatus @default(OPEN)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model AppointmentRequest {
+  id            String            @id @default(cuid())
+  lead          Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  leadId        String?
+  name          String
+  email         String
+  phone         String?
+  state         String
+  topic         String
+  preferredDate DateTime?
+  preferredTime String?
+  notes         String?
+  consent       Boolean           @default(false)
+  status        AppointmentStatus @default(REQUESTED)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+}
+
+// ---------- Content ----------
+
+enum ContentStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum ResourceType {
+  ARTICLE
+  GUIDE
+  VIDEO
+}
+
+model ResourceCategory {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  slug        String            @unique
+  description String?
+  articles    ResourceArticle[]
+}
+
+model ResourceArticle {
+  id          String             @id @default(cuid())
+  title       String
+  slug        String             @unique
+  excerpt     String
+  content     String
+  type        ResourceType       @default(ARTICLE)
+  category    ResourceCategory   @relation(fields: [categoryId], references: [id])
+  categoryId  String
+  author      User?              @relation("AuthoredArticles", fields: [authorId], references: [id], onDelete: SetNull)
+  authorId    String?
+  tags        String[]
+  readMinutes Int                @default(5)
+  videoUrl    String?
+  downloadUrl String?
+  featured    Boolean            @default(false)
+  status      ContentStatus      @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  reviews     ComplianceReview[]
+
+  @@index([status, publishedAt])
+}
+
+enum ReviewDecision {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ComplianceReview {
+  id         String          @id @default(cuid())
+  article    ResourceArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  articleId  String
+  reviewer   User?           @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewerId String?
+  decision   ReviewDecision  @default(PENDING)
+  comment    String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+}
+
+// ---------- Marketing data ----------
+
+model Partner {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  slug        String  @unique
+  description String
+  category    String?
+  featured    Boolean @default(false)
+  sortOrder   Int     @default(0)
+}
+
+model Testimonial {
+  id            String  @id @default(cuid())
+  quote         String
+  authorName    String
+  authorContext String?
+  compensated   Boolean @default(false)
+  approved      Boolean @default(false)
+  sortOrder     Int     @default(0)
+}
+
+// ---------- Compliance & configuration ----------
+
+enum DisclosurePlacement {
+  GLOBAL_FOOTER
+  CALCULATOR
+  EDUCATION
+  CONTACT
+  LEGAL
+}
+
+model Disclosure {
+  id        String              @id @default(cuid())
+  key       String              @unique
+  title     String
+  body      String
+  placement DisclosurePlacement
+  active    Boolean             @default(true)
+  updatedAt DateTime            @updatedAt
+}
+
+model CalculatorConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  description String?
+  assumptions Json
+  active      Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  group     String   @default("general")
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+}

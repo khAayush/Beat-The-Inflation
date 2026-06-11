@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bti
+      POSTGRES_PASSWORD: bti_dev_password
+      POSTGRES_DB: bti
+    ports:
+      - "5432:5432"
+    volumes:
+      - bti_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bti -d bti"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    profiles: ["full"] # `docker compose --profile full up` to run the app in Docker too
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://bti:bti_dev_password@db:5432/bti
+      # Fails fast if unset — generate one with: npx auth secret
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required (npx auth secret)}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+
+volumes:
+  bti_pgdata:

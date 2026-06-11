@@ -1,0 +1,7 @@
+# Normalize line endings; mark binaries so git never rewrites them.
+* text=auto
+*.pdf binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.woff2 binary
